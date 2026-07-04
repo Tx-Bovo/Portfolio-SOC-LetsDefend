@@ -1,0 +1,229 @@
+{
+    "case_id": "action1-phishing-rmm-abuse",
+    "case_name": "Phishing with Living off the Land — Action1 RMM Abuse",
+    "date_analyzed": "2026-07-04",
+    "tlp_level": "CLEAR",
+    "severity": "HIGH",
+    "attack_description": "Sophisticated phishing campaign combining financial pretexting (fake bank slip/boleto) with software update pretexting (fake Adobe Reader update). Hidden link positioned on fake update button downloads and executes legitimate RMM software (Action1 Agent) pre-configured with attacker's cloud tenant credentials, granting full remote access.",
+    "affected_targets": "Brazilian financial sector (Portuguese-language content)",
+    "mitre_techniques": [
+        {
+            "tactic": "Initial Access",
+            "id": "T1566.001",
+            "technique": "Phishing: Spearphishing Attachment"
+        },
+        {
+            "tactic": "Execution",
+            "id": "T1204.002",
+            "technique": "User Execution: Malicious File"
+        },
+        {
+            "tactic": "Defense Evasion",
+            "id": "T1036.005",
+            "technique": "Masquerading: Match Legitimate Name or Location"
+        },
+        {
+            "tactic": "Persistence",
+            "id": "T1543.003",
+            "technique": "Create or Modify System Process: Windows Service"
+        },
+        {
+            "tactic": "Command and Control",
+            "id": "T1219",
+            "technique": "Remote Access Software"
+        }
+    ],
+    "indicators": [
+        {
+            "type": "file_hash_sha256",
+            "value": "d66d3b617bc0677e24251270b00cfa40667dd3b00fc8e0f23ef8b0d88c26cc72",
+            "name": "BOLETO 3287.pdf",
+            "description": "PDF lure document with fake Adobe Reader pop-up and hidden link annotation over update button",
+            "context": "phishing_document",
+            "severity": "medium",
+            "first_seen": "2026-06-04"
+        },
+        {
+            "type": "file_hash_sha256",
+            "value": "bb5a8851c4182bcf7dfaccf8b1bf11eda3ebad0c8e2959d09a5662c2822dc5d8",
+            "name": "action1_agent(Adobe_Install_2026).msi",
+            "description": "Legitimate Action1 Agent installer, pre-configured with attacker's cloud tenant credentials",
+            "context": "malicious_installer",
+            "severity": "critical",
+            "first_seen": "2026-07-02"
+        },
+        {
+            "type": "file_hash_sha256",
+            "value": "c443fbd0f275c7c43b93f481a6e43cafd6cc8b1ac56f57c43725923dc727395d",
+            "name": "email.mht",
+            "description": "Email delivery vector (MIME HTML archive) with phishing content and PDF attachment",
+            "context": "delivery_vector",
+            "severity": "medium",
+            "first_seen": "2026-07-02"
+        },
+        {
+            "type": "file_hash_sha256",
+            "value": "a003f6b6cb5f21efff1df7a5e77412acf72bb9a700bda3fdf381c23e87f1596a",
+            "name": "action1_agent.exe",
+            "description": "Extracted executable from MSI — legitimate Action1 Agent main process (v6.0.663.1)",
+            "context": "payload_component",
+            "severity": "high",
+            "note": "File is signed and legitimate; malice is in MSI provisioning config, not the binary"
+        },
+        {
+            "type": "file_hash_sha256",
+            "value": "02c4dbca87486b983addbf0aefffdf436adf7fd533f801f4eda3c3c186157f89",
+            "name": "action1_remote.exe",
+            "description": "Extracted executable from MSI — Action1 remote control module (screen/input/file transfer)",
+            "context": "payload_component",
+            "severity": "high"
+        },
+        {
+            "type": "file_hash_sha256",
+            "value": "6ae188911268b39f7c1ec7fd7d5d9ba1e1c861f8080651a76821cd07165f0a7a",
+            "name": "7z.dll",
+            "description": "7-Zip support library extracted from MSI",
+            "context": "payload_component",
+            "severity": "low"
+        },
+        {
+            "type": "file_hash_sha256",
+            "value": "996b01e15f85e165899630721a141b178a9c372b6e878012180ec9e9d4e7bd06",
+            "name": "sas.dll",
+            "description": "Support library extracted from MSI (credential management)",
+            "context": "payload_component",
+            "severity": "low"
+        },
+        {
+            "type": "url",
+            "value": "https://www.dropbox.com/scl/fi/ommyvq1b6rh6qhyaoq15c/action1_agent-Adobe_Install_2026.msi?rlkey=73yobfe3zuq2fa7lrp8y6bup7&st=zylqfdlt&dl=1",
+            "description": "Dropbox direct download link (dl=1 forces download, bypasses preview). Hosts malicious MSI.",
+            "context": "delivery_endpoint",
+            "severity": "critical",
+            "recommendation": "Block at proxy/SWG level. Do NOT block entire dropbox.com domain — only this specific URL path.",
+            "active": true
+        },
+        {
+            "type": "email",
+            "value": "financeirofabianab@gmail.com",
+            "description": "Email address listed as PDF owner/creator metadata (Mellivora platform operator)",
+            "context": "attacker_identity",
+            "severity": "medium",
+            "note": "Likely burner account or compromised credential; useful for attribution chain",
+            "associated_platform": "airSlate Mellivora 3.10.2"
+        },
+        {
+            "type": "custom_identifier",
+            "key": "action1_customer_id",
+            "value": "eb1ea510-606a-11f1-a36f-2d37e1ca6b1b",
+            "description": "Action1 cloud tenant ID — extracted from MSI Property table. Directly links installed agent to attacker's management console.",
+            "context": "c2_infrastructure",
+            "severity": "critical",
+            "recommendation": "Report immediately to Action1 Corporation Trust & Safety team for tenant suspension (globally disables C2 for all infected hosts).",
+            "remediation_contact": "trust-safety@action1.com"
+        },
+        {
+            "type": "msi_property",
+            "key": "A1_CUSTOMERID",
+            "value": "eb1ea510-606a-11f1-a36f-2d37e1ca6b1b",
+            "description": "MSI Property table entry linking agent to attacker's Action1 tenant",
+            "context": "payload_config",
+            "severity": "critical"
+        },
+        {
+            "type": "msi_property",
+            "key": "ProductCode",
+            "value": "{A7C9C264-EAE3-44C5-83B2-E581E7FB8569}",
+            "description": "MSI GUID (product code) — may help identify similar campaigns reusing same MSI builder template",
+            "context": "payload_metadata",
+            "severity": "low"
+        },
+        {
+            "type": "msi_property",
+            "key": "UpgradeCode",
+            "value": "{C5867813-DA93-40D9-84F4-345FB7D7C8B2}",
+            "description": "MSI GUID (upgrade code) — used for MSI upgrade/uninstall logic",
+            "context": "payload_metadata",
+            "severity": "low"
+        },
+        {
+            "type": "domain",
+            "value": "dropbox.com",
+            "description": "Legitimate file hosting service abused as delivery CDN",
+            "context": "infrastructure",
+            "severity": "low",
+            "note": "Do not block domain-wide; legitimate service. Block only specific URL/path."
+        },
+        {
+            "type": "filename_pattern",
+            "value": "action1_agent(Adobe_Install_*.msi",
+            "description": "Filename pattern masquerading as Adobe software (year-based variant)",
+            "context": "detection_pattern",
+            "severity": "medium"
+        },
+        {
+            "type": "registry_path",
+            "hive": "HKEY_LOCAL_MACHINE",
+            "path": "SYSTEM\\CurrentControlSet\\Services\\Action1Agent",
+            "description": "Windows service created by MSI installer for agent persistence (T1543.003)",
+            "context": "persistence_artifact",
+            "severity": "high",
+            "detection_method": "EDR/Sysmon Event ID 7045 (New Service Created)"
+        },
+        {
+            "type": "process_execution",
+            "binary": "msiexec.exe",
+            "command_flags": "/qn",
+            "description": "Silent MSI installation (no GUI) — typical of auto-execution post-download",
+            "context": "behavioral_indicator",
+            "severity": "high"
+        }
+    ],
+    "detection_rules": {
+        "sigma_rule": "detection-rules/sigma-action1-detection.yaml",
+        "yara_rule": null,
+        "edr_query_examples": [
+            {
+                "platform": "Wazuh",
+                "rule_id": "see: detection-rules/sigma-action1-detection.yaml",
+                "event_id": "7045"
+            },
+            {
+                "platform": "Microsoft Sentinel",
+                "query": "DeviceProcessEvents | where InitiatingProcessFileName == 'msiexec.exe' and CommandLine contains '/qn'"
+            },
+            {
+                "platform": "Splunk",
+                "query": "image=msiexec.exe CommandLine=\"/qn\" OR CommandLine=\"/quiet\""
+            }
+        ]
+    },
+    "false_positive_risk": "MEDIUM",
+    "false_positive_notes": "Legitimate Action1 deployments via GPO/RMM may trigger rule. Whitelist known corporate customer IDs (A1_CUSTOMERID). Monitor path origin: if MSI originates from user Downloads/AppData, strong indicator of phishing compromise.",
+    "remediation_steps": [
+        "1. Isolate affected host from network immediately",
+        "2. Do NOT execute any binaries — use live forensics / forensic image",
+        "3. Report A1_CUSTOMERID to Action1 Trust & Safety for tenant suspension",
+        "4. Rotate credentials of users who logged in on compromised host during infection window",
+        "5. Search entire organization for same MSI hash / URL / Customer ID",
+        "6. Review proxy/email logs for similar phishing attempts (boleto-themed, Adobe update pretexting)",
+        "7. Block URL at perimeter; add hash to malware database"
+    ],
+    "references": [
+        {
+            "title": "Full Technical Report",
+            "link": "relatorio-tecnico-action1-phishing.md"
+        },
+        {
+            "title": "Executive Summary (PDF)",
+            "link": "relatorio-executivo-action1-phishing.pdf"
+        },
+        {
+            "title": "MITRE ATT&CK Navigator",
+            "link": "https://mitre-attack.github.io/attack-navigator/"
+        }
+    ],
+    "analyst": "Thiago Bovo Costa",
+    "last_updated": "2026-07-04",
+    "version": "1.0"
+}

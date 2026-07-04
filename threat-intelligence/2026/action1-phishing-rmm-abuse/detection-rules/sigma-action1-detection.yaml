@@ -1,0 +1,176 @@
+title: Suspicious Silent Installation of Action1 RMM Agent with Unauthorized Customer ID
+id: action1-rmm-unauthorized-tenant-1626
+status: test
+description: >
+  Detects execution of msiexec.exe with silent installation flags (/qn, /quiet) installing
+  an Action1 RMM agent package with a Customer ID not in the organization's whitelist.
+  This pattern indicates either: (1) unauthorized RMM deployment, (2) phishing/malware
+  delivery abuse of legitimate RMM tool (Living off the Land / LotL attack).
+  Successful detection requires baseline of legitimate A1_CUSTOMERID values in your environment.
+date: 2026-07-04
+author: Thiago Bovo Costa
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_process:
+    Image|endswith: '\msiexec.exe'
+  selection_silent_flags:
+    CommandLine|contains:
+      - '/qn'
+      - '/quiet'
+      - '/q'
+  selection_action1:
+    CommandLine|contains:
+      - 'action1'
+      - '.msi'
+    CommandLine|re: '.*[Aa]ction1.*\.msi.*'
+  selection_suspicious_path:
+    CommandLine|contains:
+      - '\Downloads\'
+      - '\AppData\Local\Temp\'
+      - '\AppData\Roaming\Temp\'
+      - ':\Users\.*\Desktop\'
+  selection_msi_properties:
+    CommandLine|contains:
+      - 'A1_CUSTOMERID'
+      - 'A1_CERTIFICATE'
+      - 'A1_PRIVATEKEY'
+  filter_legitimate:
+    User: 
+      - 'NT AUTHORITY\SYSTEM'
+      - 'NT AUTHORITY\LOCAL SERVICE'
+  condition: (selection_process and selection_silent_flags) and (selection_suspicious_path or (selection_action1 and selection_msi_properties)) and not filter_legitimate
+falsepositives:
+  - Legitimate Action1 deployment via GPO/SCCM in user context (rare)
+  - Script-based software deployment using msiexec with action1-named packages
+level: high
+tags:
+  - attack.initial_access
+  - attack.t1566.001
+  - attack.execution
+  - attack.t1204.002
+  - attack.defense_evasion
+  - attack.t1036.005
+  - attack.persistence
+  - attack.t1543.003
+  - attack.command_and_control
+  - attack.t1219
+  - detection.evasion
+  - Living_off_the_Land
+---
+title: Action1 RMM Service Creation from Non-Standard Path
+id: action1-rmm-service-creation-nonstandard-1627
+status: test
+description: >
+  Detects creation of Action1 RMM Windows Service when the MSI installation originated
+  from a user-writable directory (Downloads, AppData, Desktop, Temp).
+  Legitimate Action1 deployments originate from system paths or SCCM/GPO-managed locations.
+date: 2026-07-04
+author: Thiago Bovo Costa
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  selection:
+    EventID: 13  # Registry object added or deleted
+    TargetObject|contains:
+      - 'SYSTEM\CurrentControlSet\Services\Action1'
+      - 'SYSTEM\CurrentControlSet\Services\Action1Agent'
+      - 'SYSTEM\CurrentControlSet\Services\Action1Remote'
+    Details|contains:
+      - 'ImagePath'
+  filter_system_path:
+    Details|contains:
+      - 'C:\Program Files\'
+      - 'C:\Windows\System32\'
+  condition: selection and not filter_system_path
+falsepositives:
+  - None expected if baseline is correct
+level: high
+tags:
+  - attack.persistence
+  - attack.t1543.003
+  - attack.defense_evasion
+  - attack.t1562.006
+---
+title: Execution of Action1 Agent with MSI Hidden Properties
+id: action1-rmm-msi-hidden-properties-1628
+status: test
+description: >
+  Detects msiexec command line containing A1_CERTIFICATE, A1_PRIVATEKEY, or
+  MsiHiddenProperties — indicators of credential/anti-forensics evasion.
+  Normal Action1 deployments should never expose these in command line.
+date: 2026-07-04
+author: Thiago Bovo Costa
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    Image|endswith: '\msiexec.exe'
+    CommandLine|contains:
+      - 'A1_CERTIFICATE'
+      - 'A1_PRIVATEKEY'
+      - 'MsiHiddenProperties'
+  condition: selection
+falsepositives:
+  - Legitimate Action1 deployment scripts that pass credentials via CLI (very rare, bad practice)
+level: critical
+tags:
+  - attack.credential_access
+  - attack.t1552.004
+  - attack.defense_evasion
+  - attack.t1562.006
+  - Living_off_the_Land
+---
+title: PDF File with Hidden URL Annotation (PDF Phishing)
+id: pdf-hidden-annotation-phishing-1629
+status: experimental
+description: >
+  Generic detection for PDF files with /Link annotations without visible text label.
+  Used in phishing campaigns to hide URLs behind legitimate-looking document images.
+  Requires file analysis at email gateway or EDR with PDF parsing capability.
+date: 2026-07-04
+author: Thiago Bovo Costa
+logsource:
+  category: file_alert
+  product: email_gateway
+detection:
+  selection:
+    file_type: 'pdf'
+    pdf_annotation_type: 'Link'
+    pdf_annotation_visible: 'false'
+    pdf_annotation_uri|contains:
+      - 'dropbox.com'
+      - 'drive.google.com'
+      - 'mega.nz'
+      - '.exe'
+      - '.msi'
+      - '.zip'
+  condition: selection
+falsepositives:
+  - Legitimate PDFs with navigation links
+  - Accessibility features using hidden annotations
+level: medium
+tags:
+  - attack.initial_access
+  - attack.t1566.001
+  - attack.t1566.002
+  - detection.phishing
+---
+# YARA rule (alternative: file-level detection)
+# Uncomment if using YARA scanner in your EDR
+#
+# rule action1_msi_suspicious_customerid {
+#     meta:
+#         description = "Action1 Agent MSI with unauthorized customer ID"
+#         author = "Thiago Bovo Costa"
+#         date = "2026-07-04"
+#     strings:
+#         $msi_header = { D0 CF 11 E0 A1 B1 1A E1 } // OLE2 / MSI header
+#         $action1_name = "Action1 Agent" wide
+#         $suspicious_cid = "eb1ea510-606a-11f1-a36f-2d37e1ca6b1b" wide
+#     condition:
+#         $msi_header at 0 and $action1_name and $suspicious_cid
+# }
